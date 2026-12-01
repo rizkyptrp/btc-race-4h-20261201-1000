@@ -75,7 +75,9 @@ function downByBps(close: bigint, entry: bigint, bps: bigint): boolean {
 let pendingCore: string | null = null;
 let coreBought = false;
 let pendingSliceBuy: string | null = null;
+let pendingSliceBuySeq = 0;
 let pendingSliceSell: string | null = null;
+let pendingSliceSellSeq = 0;
 let sliceHeld = false;
 let sliceEntry = 0n;
 let sliceQty = 0n;
@@ -107,13 +109,16 @@ await runBars({
         sliceHeld = true;
         sliceEntry = BigInt(fill.price);
         sliceQty = BigInt(fill.qty);
-        sliceBar = fill.decided_bar;
+        // Timing uses the batch seq the buy was DECIDED on (recorded when
+        // the order was sent): fill.decided_bar is the bar's close time in
+        // ms, not a batch count, so it must never be used for bar arithmetic.
+        sliceBar = pendingSliceBuySeq;
       } else if (fill.client_id === pendingSliceSell) {
         pendingSliceSell = null;
         sliceHeld = false;
         sliceQty = 0n;
         lastSell = BigInt(fill.price);
-        sellBar = fill.decided_bar;
+        sellBar = pendingSliceSellSeq;
       }
     }
 
@@ -147,6 +152,7 @@ await runBars({
           qty: sliceQty, max_slippage_bps: MAX_SLIPPAGE_BPS,
         };
         pendingSliceSell = state.clientId();
+        pendingSliceSellSeq = state.seq;
         return [{ ...order, client_id: pendingSliceSell }];
       }
       return [];
@@ -170,6 +176,7 @@ await runBars({
             notional_quote_units: notional, max_slippage_bps: MAX_SLIPPAGE_BPS,
           };
           pendingSliceBuy = state.clientId();
+          pendingSliceBuySeq = state.seq;
           return [{ ...order, client_id: pendingSliceBuy }];
         }
       }
